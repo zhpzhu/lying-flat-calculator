@@ -1,0 +1,794 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>躺平计算器 · 财务自由测算</title>
+<style>
+  :root {
+    --bg1: #0c1322; --bg2: #101b31;
+    --panel: #16203a; --panel2: #1c294a; --line: #2a3a5f;
+    --text: #eaf1fb; --muted: #9db0d6; --dim: #8a9cc4;
+    --accent: #4da3ff; --accent2: #3b82f6;
+    --green: #34d399; --amber: #fbbf24; --red: #f87171;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body { -webkit-tap-highlight-color: transparent; }
+  button, input[type=range] { touch-action: manipulation; }
+  body {
+    background: linear-gradient(160deg, var(--bg1), var(--bg2));
+    color: var(--text);
+    font-family: "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+    padding: 14px 18px; display: flex; flex-direction: column;
+  }
+  .wrap { max-width: 1140px; width: 100%; margin: 0 auto; flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  header { display: flex; align-items: baseline; gap: 3px 26px; margin-bottom: 10px; flex-wrap: wrap; }
+  h1 {
+    font-size: 20px; letter-spacing: 2px; white-space: nowrap;
+    background: linear-gradient(90deg, #eaf1fb, #7db8ff);
+    -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  header .sub { font-size: 12px; color: var(--dim); font-weight: normal; -webkit-text-fill-color: var(--dim); }
+  .grid { display: grid; grid-template-columns: 336px 1fr; gap: 16px; flex: 1; min-height: 0; }
+  @media (max-width: 880px) {
+    body { height: auto; min-height: 100%; }
+    .grid { display: flex; flex-direction: column; }
+    .chartwrap { min-height: 200px; }
+    canvas { min-height: 180px; }
+    input.num { font-size: 16px; }        /* 防止 iOS 聚焦时页面自动放大 */
+    .field { padding: 6px 4px; }          /* 加大触控热区 */
+    .segbtn { padding: 8px 4px; }
+    table.kv td { padding: 7px 8px; }
+  }
+  .card {
+    background: linear-gradient(180deg, var(--panel), #131d36);
+    border: 1px solid var(--line); border-radius: 14px;
+    padding: 14px 16px; display: flex; flex-direction: column;
+    box-shadow: 0 8px 28px rgba(0,0,0,.35);
+  }
+  .card h2 { font-size: 13px; color: var(--accent); margin-bottom: 10px; font-weight: 700; letter-spacing: 2px; }
+
+  /* 参数分组小标题 */
+  .subhead { font-size: 11px; color: var(--dim); margin: 10px 0 6px; letter-spacing: 2px; }
+  #modeSeg + .subhead { margin-top: 0; }   /* 口径段控件后的首个分组标题 */
+  #swrField { grid-template-columns: 1fr; }   /* 单字段全宽 */
+
+  /* 参数行：标签 + 数字输入 一行，滑块一行 */
+  .field { margin-bottom: 6px; padding: 2px 4px; border-radius: 8px; }
+  @media (hover: hover) { .field:hover { background: rgba(77,163,255,.05); } }
+  .fline { display: flex; align-items: center; justify-content: space-between; margin-bottom: 3px; }
+  .fline .name { font-size: 12px; color: var(--muted); }
+  .fline .name .hint { color: var(--dim); font-size: 10.5px; margin-left: 4px; }
+  input.num {
+    width: 86px; background: var(--panel2); border: 1px solid var(--line); color: var(--text);
+    border-radius: 6px; padding: 3px 7px; font-size: 12.5px; text-align: right; outline: none;
+    transition: border-color .12s;
+  }
+  input.num:focus { border-color: var(--accent); }
+  input.num:disabled { opacity: .4; }
+  input[type=range] { width: 100%; height: 15px; cursor: pointer; accent-color: var(--accent); background: transparent; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+  /* 段控件：口径 / 预设 / 养老金年龄 */
+  .seg { display: flex; background: var(--panel2); border: 1px solid var(--line); border-radius: 9px; padding: 3px; gap: 3px; margin: 8px 0; }
+  .seg .seg-label { font-size: 11px; color: var(--dim); align-self: center; margin-right: 6px; white-space: nowrap; }
+  .segbtn {
+    flex: 1; padding: 5px 4px; font-size: 12px; cursor: pointer; border: none; border-radius: 7px;
+    background: transparent; color: var(--muted); white-space: nowrap; transition: color .12s, box-shadow .12s;
+  }
+  .segbtn:hover { color: var(--text); }
+  .segbtn.active { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #07121f; font-weight: 700; box-shadow: 0 2px 10px rgba(77,163,255,.35); }
+  .segbtn small { display: block; font-size: 10px; font-weight: normal; opacity: .8; line-height: 1.3; }
+  button.ghost {
+    margin-top: auto; padding: 8px; border: 1px solid var(--line); border-radius: 9px;
+    background: transparent; color: var(--dim); font-size: 13px; cursor: pointer; transition: color .12s, box-shadow .12s;
+  }
+  button.ghost:hover { color: var(--text); border-color: var(--accent); }
+  button:focus-visible, .segbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .results { gap: 0; }
+  .big { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; margin-bottom: 10px; }
+  @media (max-width: 600px) {
+    .big { grid-template-columns: 1fr; }
+    .stat .v { font-size: 18px; white-space: normal; }
+  }
+  .stat {
+    background: linear-gradient(180deg, #1d2b4d, #182441);
+    border: 1px solid var(--line); border-radius: 11px; padding: 10px 12px;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.04);
+  }
+  .stat .k { font-size: 11px; color: var(--muted); margin-bottom: 5px; line-height: 1.4; }
+  .stat .k .hint2 { color: var(--dim); font-size: 10px; }
+  .stat .v { font-size: 20px; font-weight: 700; white-space: nowrap; letter-spacing: .5px; }
+  .stat .v small { font-size: 11px; color: var(--dim); font-weight: normal; margin-left: 3px; }
+  .stat.hl .v { color: var(--green); }
+  .stat.warn .v { color: var(--amber); }
+  .stat.bad .v { color: var(--red); }
+  .verdict {
+    padding: 10px 13px; border-radius: 10px; font-size: 12.5px; line-height: 1.7; margin-bottom: 10px;
+    border: 1px solid var(--line); border-left: 3px solid var(--accent);
+    background: linear-gradient(180deg, #1b2745, #17213c);
+    min-height: calc(3.4em + 22px);
+  }
+  .verdict b { color: var(--accent); }
+  .verdict.ok { border-left-color: var(--green); }
+  .verdict.ok b { color: var(--green); }
+  .verdict.no { border-left-color: var(--red); }
+  .verdict.no b { color: var(--red); }
+  .chartwrap { flex: 1; min-height: 150px; display: flex; flex-direction: column; }
+  canvas { width: 100%; flex: 1; display: block; min-height: 140px; }
+  .legend { display: flex; gap: 16px; font-size: 11px; color: var(--muted); margin-top: 6px; flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 15px; height: 3px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
+
+  table.kv { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 12px; }
+  table.kv td { padding: 4.5px 8px; border-bottom: 1px solid rgba(42,58,95,.6); }
+  table.kv td:first-child { color: var(--muted); }
+  table.kv td:last-child { text-align: right; font-weight: 700; white-space: nowrap; }
+  table.kv tr:last-child td { border-bottom: none; }
+  table.kv td.hl { color: var(--green); }
+  table.kv td.warn { color: var(--amber); }
+  table.kv td.bad { color: var(--red); }
+  .notes { margin-top: 8px; font-size: 11px; color: var(--dim); line-height: 1.65; }
+  @media (max-width: 600px) { .notes { font-size: 12px; } body { padding: 12px; } h1 { white-space: normal; font-size: 18px; } header .sub { display: block; margin-top: 4px; } }
+  .notes b { color: var(--muted); }
+  .notes .guide b { color: var(--accent); }
+  .input-note, .notes { font-size: 12px; line-height: 1.6; color: var(--muted); }
+  .notes div + div { margin-top: 5px; }
+  .row2 .fline { flex-wrap: wrap; gap: 4px; }
+  .row2 .name { white-space: nowrap; }
+  .row2:not(#swrField) .name { width: 100%; }
+  .row2:not(#swrField) input.num { width: 100%; box-sizing: border-box; min-width: 0; }
+  .row2 { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .stat .v { white-space: normal; overflow-wrap: anywhere; }
+
+  .segbtn { line-height: 17px; }
+  .card h2 { display:flex; align-items:center; justify-content:space-between; }
+  .card h2 span, button.ghost { letter-spacing:normal; }
+  button.ghost { padding:2px 6px; margin:0; font-size:12px; }
+  #swrField .hint { visibility:hidden; }
+  #swrField.inactive .hint { visibility:visible; }
+  #swrField.inactive { filter:grayscale(1); opacity:.78; }
+  #swrField input:disabled { cursor:not-allowed; opacity:1; }
+  input[type=range] { display:block; }
+  .chartwrap { min-width:0; }
+  canvas { min-width:0; height:0; contain:size; }
+  .card { min-width:0; }
+  @media (min-width:881px) {
+    body { padding:clamp(6px,1.3vh,16px) 16px; }
+    .wrap { max-width:1360px; }
+    .grid { grid-template-columns:clamp(328px,29vw,388px) minmax(0,1fr); }
+    .card { padding:clamp(8px,1.5vh,18px) 14px; }
+    .card:first-child { justify-content:space-between; }
+    .card:first-child h2, .field, .subhead, .seg, #pensionAgeSeg { margin:0 !important; }
+    .field { padding:1px 2px; }
+    .subhead { padding-top:3px; color:var(--accent); font-size:12px; }
+    .fline { margin-bottom:1px; }
+    .row2 .fline { gap:2px; }
+    .segbtn { padding:4px; }
+    .input-note { font-size:11px; }
+    .chartwrap { min-height:170px; contain:size; }
+  }
+  @media (min-width:881px) and (max-height:760px) {
+    header { margin-bottom:5px; }
+    .segbtn { padding:2px 4px; }
+    .seg { padding:2px; }
+    input.num { padding:2px 5px; }
+    .field { padding-block:0; }
+    .stat { padding:6px 10px; }
+    table.kv td { padding:3px 6px; }
+    .notes div + div { margin-top:2px; }
+    .notes { line-height:1.45; }
+  }
+  @media (min-width:881px) and (max-height:675px) {
+    .notes {font-size:11px;} .chartwrap {min-height:152px;} .legend {margin-top:1px;}
+    .subhead {padding:0;} .field input[type=range] {height:13px;}
+  }
+  @media (max-width:880px) {
+    .chartwrap { flex:none; height:240px; }
+    #swrField .hint { display:none; }
+    .input-note { margin-bottom:6px; }
+    .segbtn { padding:8px 3px; }
+    input.num { font-size:16px; }
+    table.kv td:last-child { white-space:normal; }
+  }
+  body {height:auto;min-height:100vh;background-attachment:fixed}
+  .grid {flex:1 0 auto}
+  .card {gap:4px}
+  .results {gap:0}
+  details {font-size:12px;color:var(--muted);line-height:1.7}
+  summary {cursor:pointer;color:var(--accent);padding:5px 0}
+  details label {display:flex;align-items:center;justify-content:space-between;gap:4px;margin:5px 0}
+  details input.num {width:105px}
+  #compare {display:grid;grid-template-columns:repeat(3,1fr);gap:6px;font-size:12px;margin-top:7px}
+  #compare div {background:var(--panel2);border-radius:8px;padding:6px;text-align:center;color:var(--muted)}
+  #compare strong {color:var(--text);display:block}
+  .chartwrap {min-height:210px}
+  .legend {gap:4px 12px}
+  #reverse {border-top:1px solid var(--line);margin-top:5px}
+  #answers {color:var(--text);padding:4px 0}
+  @media(max-width:480px){.card{padding:12px 9px}.seg .seg-label{display:none}.row2 .name{white-space:normal}.row2 .fline{gap:2px}.stat{padding:7px}.big{grid-template-columns:1fr 1fr}.stat:first-child{grid-column:1/-1}.stat .v{font-size:16px}.legend{font-size:10px}.chartwrap{height:255px}}
+  html {height:auto;background:var(--bg1)}
+  body {background-size:cover}
+  @media(min-width:881px) and (max-height:800px){
+    .card {gap:2px;padding-block:9px}
+    .verdict {min-height:0;padding-block:8px}
+    .chartwrap {min-height:185px}
+    .notes div + div {margin-top:2px}
+    table.kv td {padding-block:4px}
+  }
+  @media(max-width:370px){.stat .hint2{display:block}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>躺平计算器</h1><span class="sub">如果不再工作，你要存多少钱，预计几岁能存够？</span>
+  </header>
+
+  <div class="grid">
+    <!-- 左：输入 -->
+    <div class="card">
+      <h2>你的情况<button class="ghost" id="btnReset">恢复默认值</button></h2>
+
+      <!-- 口径放最高 -->
+      <div class="seg" id="modeSeg">
+        <span class="seg-label">测算方式</span>
+        <button class="segbtn active" data-mode="zero">按支出算<small>覆盖规划期</small></button>
+        <button class="segbtn" data-mode="swr">按提取率算<small>停存首年缺口</small></button>
+      </div>
+
+      <!-- 年龄组 -->
+      
+      <div class="field" data-param="currentAge">
+        <div class="fline"><span class="name">当前年龄（岁）</span><input class="num" type="number" value="30" min="30" max="70" step="1"></div>
+        <input type="range" min="30" max="70" value="30" step="1">
+      </div>
+      <div class="field" data-param="pensionAge">
+        <div class="fline"><span class="name">养老金起领年龄（岁）</span><input id="start" class="num" aria-label="养老金起领年龄" type="number" min="40" max="90" value="65"></div>
+        <div class="seg" id="pensionAgeSeg" style="margin: 0 0 6px;">
+          <button class="segbtn" data-v="55">55 岁</button>
+          <button class="segbtn" data-v="60">60 岁</button>
+          <button class="segbtn active" data-v="65">65 岁</button>
+        </div>
+      </div>
+
+      <!-- 收支组 -->
+      <div class="subhead">资产与收支（元）</div>
+      <div class="field" data-param="monthlyExpense">
+        <div class="fline"><span class="name">躺平后每月支出<span class="hint">按今天的物价填写</span></span><input class="num" type="number" value="5000" min="0" max="30000" step="100"></div>
+        <input type="range" min="0" max="30000" value="5000" step="100">
+      </div>
+      <div class="row2">
+        <div class="field" data-param="currentAssets">
+          <div class="fline"><span class="name">可投资资产</span><input class="num" type="number" value="100000" min="0" max="5000000" step="10000"></div>
+          <input type="range" min="0" max="5000000" value="100000" step="10000">
+        </div>
+        <div class="field" data-param="monthlySaving">
+          <div class="fline"><span class="name">每月存入</span><input class="num" type="number" value="4000" min="0" max="30000" step="100"></div>
+          <input type="range" min="0" max="30000" value="4000" step="100">
+        </div>
+      </div>
+      <div class="row2">
+        <div class="field" data-param="salaryGrowth">
+          <div class="fline"><span class="name">月存额年增幅（%）</span><input class="num" type="number" value="0" min="-5" max="30" step="0.5"></div>
+          <input type="range" min="-5" max="30" value="0" step="0.5">
+        </div>
+        <div class="field" data-param="inflation">
+          <div class="fline"><span class="name">年通胀率（%）</span><input class="num" type="number" value="3" min="0" max="10" step="0.1"></div>
+          <input type="range" min="0" max="10" value="3" step="0.1">
+        </div>
+      </div>
+
+      <!-- 投资组 -->
+      <div class="subhead">投资与养老</div>
+      <div class="row2">
+        <div class="field" data-param="returnRate">
+          <div class="fline"><span class="name">年化收益率（%）</span><input class="num" type="number" value="4" min="-5" max="20" step="0.5"></div>
+          <input type="range" min="-5" max="20" value="4" step="0.5">
+        </div>
+        <div class="field" data-param="pension">
+          <div class="fline"><span class="name">月养老金（元）</span><input class="num" type="number" value="3000" min="0" max="10000" step="100"></div>
+          <input type="range" min="0" max="10000" value="3000" step="100">
+        </div>
+      </div>
+      <div class="input-note">按今天购买力估计停缴后的月养老金。</div>
+      <details id="advanced">
+        <summary id="settings"></summary>
+        <label>规划至该岁年末（75–110）<input class="num" id="end" type="number" min="75" max="110" value="90"></label>
+        <label>期末保留（万元，今天购买力）<input class="num" id="reserve" type="number" min="0" max="10000" step="0.1" value="0"></label>
+        <label>养老金计入比例（%）<input class="num" id="share" type="number" min="0" max="100" value="100"></label>
+        <label>养老金随通胀增长<input type="checkbox" checked id="linked"></label>
+        <label>养老金年增幅（%）<input class="num" id="growth" type="number" min="-10" max="20" step="0.1" value="3"></label>
+        自当前年龄起逐年调整，起领前也计入增长。计入比例设为 0 可排除养老金。
+      </details>
+      <div class="row2" id="swrField">
+        <div class="field" data-param="swr">
+          <div class="fline"><span class="name">首年提取率（%）<span class="hint">当前模式不使用</span></span><input class="num" type="number" value="3" min="1" max="10" step="0.5"></div>
+          <input type="range" min="1" max="10" value="3" step="0.5">
+        </div>
+      </div>
+
+      <!-- 假设三档放最下 -->
+      <div class="subhead">预设情景</div>
+      <div class="seg" id="presetSeg">
+        
+        <button class="segbtn active" data-preset="conservative">基准<small>收益 4%<br>通胀 3%</small></button>
+        <button class="segbtn" data-preset="stress">压力测试<small>收益 0%<br>通胀 5%</small></button>
+        <button class="segbtn" data-preset="classic">乐观<small>收益 7%<br>通胀 2.5%</small></button>
+      </div>
+      <div style="font-size:10.5px;color:var(--dim);line-height:1.6;margin-bottom:4px">
+        基准、压力、乐观的月存额年增幅分别为 0%、0%、5%，提取率分别为 3%、3%、4%。</div>
+
+
+    </div>
+
+    <!-- 右：结果 -->
+    <div class="card results">
+      <h2>测算结果 <span style="font-weight:normal;color:var(--dim);font-size:11px">调整参数后自动更新</span></h2>
+      <div class="big">
+        <div class="stat hl">
+          <div class="k">最早可覆盖年龄</div>
+          <div class="v" id="retireAge">—</div>
+        </div>
+        <div class="stat">
+          <div class="k">目标资产<span class="hint2">（今天的购买力）</span></div>
+          <div class="v" id="targetToday">—</div>
+        </div>
+        <div class="stat">
+          <div class="k">目标资产<span class="hint2">（停止储蓄当年）</span></div>
+          <div class="v" id="targetNominal">—</div>
+        </div>
+      </div>
+      <div class="verdict" id="verdict">拖动滑块查看结果</div>
+      <div class="chartwrap">
+        <canvas id="chart" role="img" aria-label="年初资产与目标，绿点表示最早可覆盖年龄"></canvas>
+        <div class="legend">
+          <span><i style="background:#4da3ff"></i>年初资产</span>
+          <span><i style="background:#fbbf24"></i>目标资产</span>
+          <span><i style="background:#34d399"></i><span id="hitLabel">首次达标</span></span>
+        </div>
+      </div>
+
+      <table class="kv">
+        <tr><td>当前月存额 × 12</td><td id="t_save">—</td></tr>
+        <tr><td id="gateTitle">首次达到门槛</td><td id="gate"></td></tr>
+        <tr><td>年收益（含新增存款收益）首次达到年存款</td><td id="t_turn"></td></tr>
+        <tr><td id="finalTitle"></td><td id="t_final"></td></tr>
+      </table>
+      <div class="subhead">预设对比 · 最早可覆盖年龄</div>
+      <div id="compare"></div>
+      <details id="reverse">
+        <summary>反向测算 · 每月要存多少？现在能花多少？</summary>
+        <label>希望停止储蓄的年龄<input type="number" id="goal" class="num" value="45" min="30" max="90"></label>
+        <div id="answers" aria-live="polite"></div>
+        按当前模式计算。月存额从首年开始按设定增幅调整，月支出按今天购买力表示。
+      </details>
+      <div class="notes">
+        <div><b>读图</b>　按年初判断，目标含期末保留要求。蓝色虚线为养老金起领年龄。未满足条件时蓝线表示继续储蓄。</div>
+        <div><b>按支出算</b>　逐月倒推所需资产。养老金结余可用于后续支出和期末保留，到账前不能提前使用。</div>
+        <div><b>按提取率算</b>　逐年假设从该年停存，用停存首年的支出缺口除以提取率。图中取此门槛与支出目标的较高值。</div>
+        <div><b>假设</b>　月末存取，支出每年按通胀调整。停止储蓄前请将养老金结余计入月存额，之后自动抵扣并投资结余。收益和通胀固定，未模拟市场波动，结果仅供参考。</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+// 年初判断，月末收支。余额从规划年末倒推，每个月都不能透支。
+function requirements(p) {
+  const n = p.end - p.currentAge + 1;
+  const factor = (1 + p.returnRate) ** (1/12);
+  // 末年年初经过 n-1 年，末年最后一次月末收支后经过 n 年。
+  const endPrices = (1+p.inflation) ** n;
+  const reserve = p.reserve * endPrices;
+  let need = reserve;
+  const rows = [];
+  for (let i=n-1; i>=0; i--) {
+    const age = p.currentAge+i;
+    const prices = (1+p.inflation) ** i;
+    const pension = age < p.pensionAge ? 0 : p.pension*p.share*(1+p.growth)**i;
+    const cost = p.monthlyExpense*prices - pension;
+    for (let m=0;m<12;m++) need = Math.max(0,(need+cost)/factor);
+    const gate = p.mode==='swr' ? Math.max(0,cost)*12/p.swr : need;
+    rows[i] = {age,prices,cost,gate,need,target:Math.max(need,gate)};
+  }
+  return {rows,factor,reserve,endPrices};
+}
+
+function simulateFull(p) {
+  const {rows,factor,reserve,endPrices} = requirements(p);
+  let assets=p.currentAssets, hit=null, first=null, turn=null;
+  for (const [i,row] of rows.entries()) {
+    row.assets=assets;
+    if (!first && assets>=row.gate) first=row;
+    if (!hit && assets>=row.target) hit=row;
+    const save=p.monthlySaving*(1+p.salaryGrowth)**i;
+    for(let m=0;m<12;m++) assets=assets*factor+(hit ? -row.cost : save);
+    if (!hit && turn===null && save>0) {
+      const interest=assets-row.assets-12*save;
+      if (interest>=12*save) turn=row.age;
+    }
+  }
+  return {rows,first,hit,turn,final:Math.max(0,assets),reserve,endPrices};
+}
+
+// 若在首次达到提取率门槛时就停止储蓄，单独核对首次短缺月份。
+function earlyGap(p,r) {
+  let assets=r.first.assets;
+  for(const row of r.rows.slice(r.first.age-p.currentAge)){
+    for(let m=1;m<=12;m++){
+      assets=assets*(1+p.returnRate)**(1/12)-row.cost;
+      if(assets < -0.00001) return row.age+' 岁第 '+m+' 个月资金不足';
+    }
+  }
+  return '期末保留资产不足';
+}
+
+function reversePlan(p,age) {
+  const {rows,factor}=requirements(p);
+  const i=age-p.currentAge;
+  let principal=p.currentAssets,unit=0;
+  for(let y=0;y<i;y++){
+    for(let m=0;m<12;m++){
+      principal*=factor;
+      unit=unit*factor+(1+p.salaryGrowth)**y;
+    }
+  }
+  const gap=rows[i].target-principal;
+  let saving=gap<=0 ? 0 : unit ? Math.ceil(gap/unit) : null;
+  // 整元临界值按实际存款顺序复核，避免浮点误差使反算与正算差一元。
+  if(saving>0){
+    const enough=amount=>{
+      let assets=p.currentAssets;
+      for(let y=0;y<i;y++){
+        const deposit=amount*(1+p.salaryGrowth)**y;
+        for(let m=0;m<12;m++) assets=assets*factor+deposit;
+      }
+      return assets>=rows[i].target;
+    };
+    if(enough(saving-1)) saving--;
+    else if(!enough(saving)) saving++;
+  }
+  const fits=monthlyExpense=>requirements({...p,monthlyExpense}).rows[0].target<=p.currentAssets;
+  if(!fits(0)) return {saving,budget:null};
+  let low=0,high=1;
+  while(fits(high)) high*=2;
+  while(high-low>1){
+    const mid=Math.floor((low+high)/2);
+    if(fits(mid)) low=mid; else high=mid;
+  }
+  return {saving,budget:low};
+}
+
+function fmt(n) {
+  if (!isFinite(n)) return "—";
+  if (Math.abs(n) >= 1e8) return (n / 1e8).toFixed(2) + "亿";
+  if (Math.abs(n) >= 1e4) return (n / 1e4).toFixed(1) + "万";
+  return Math.round(n).toLocaleString();
+}
+
+/* ============ UI ============ */
+function $(id) { return document.getElementById(id); }
+
+function readParams() {
+  const numOr = (v, def) => Number.isFinite(v) ? v : def;
+  const modeEl = document.querySelector("#modeSeg .segbtn.active");
+
+  const val = param => {
+    const f = document.querySelector('.field[data-param="' + param + '"]');
+    if (!f) throw new Error("字段缺失: " + param);
+    const num = f.querySelector("input.num");
+    const range = f.querySelector("input[type=range]");
+    const raw = parseFloat(num.value);
+    const def = parseFloat(num.defaultValue);
+    const v = numOr(raw, def);
+    return Math.min(parseFloat(range.max), Math.max(parseFloat(range.min), v));
+  };
+  return {
+    currentAge: Math.round(val("currentAge")),
+    monthlyExpense: val("monthlyExpense"),
+    currentAssets: val("currentAssets"),
+    monthlySaving: val("monthlySaving"),
+    salaryGrowth: val("salaryGrowth") / 100,
+    inflation: val("inflation") / 100,
+    returnRate: val("returnRate") / 100,
+    pension: val("pension"),
+    pensionAge: extra("start"),
+    end: extra("end"), reserve: extra("reserve")*10000,
+    share: extra("share")/100,
+    growth: $("linked").checked ? val("inflation")/100 : extra("growth")/100,
+    swr: val("swr") / 100,
+    mode: modeEl ? modeEl.dataset.mode : "zero"
+  };
+}
+
+// 画布按实际显示尺寸绘制（高分屏适配），弹性铺满一屏
+function drawChart(series, hitYear, p) {
+  const cv = $("chart");
+  const dpr = window.devicePixelRatio || 1;
+  const W = cv.clientWidth, H = cv.clientHeight;
+  if (W < 10 || H < 10) return;                        // 防御：尺寸过小不绘制
+  if (!series || !series.length) return;               // 防御：空数据不绘制
+  cv.width = Math.round(W * dpr);
+  cv.height = Math.round(H * dpr);
+  const ctx = cv.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+
+  const AGE1 = p.end;
+  const AGE0 = p && p.currentAge > 30 ? p.currentAge : 30;      // 从当前年龄起，不留左侧空白
+  const firstTick = Math.ceil(AGE0 / 10) * 10;                  // 首个十年刻度
+  const maxV = Math.max.apply(null, series.map(s => Math.max(s.assets, s.target))) * 1.15 || 1;
+  const x = age => 52 + (W - 52 - 14) * ((age - AGE0) / (AGE1 - AGE0));
+  const y = v => H - 26 - Math.max(0, H - 40) * (Math.max(0, v) / maxV);   // 负资产 clamp + 矮图保护
+
+  // 养老金起领年龄竖线
+  const penAge = p.share*p.pension ? p.pensionAge : Infinity;
+  if (penAge >= AGE0 && penAge <= AGE1) {
+    ctx.strokeStyle = "rgba(77,163,255,.3)"; ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.moveTo(x(penAge), 14); ctx.lineTo(x(penAge), H - 26); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#8a9cc4"; ctx.font = "10px sans-serif"; ctx.textAlign = "center";
+    ctx.fillText(penAge + "岁起领养老金", Math.min(W-60,Math.max(60,x(penAge))), 10);
+    ctx.textAlign = "left";
+  } else if (penAge < AGE0) {
+    // 已过起领年龄：图左无竖线，改右上角文字提示
+    ctx.fillStyle = "#8a9cc4"; ctx.font = "10px sans-serif"; ctx.textAlign = "right";
+    ctx.fillText("已起领养老金", W - 14, 10);
+    ctx.textAlign = "left";
+  }
+
+  ctx.strokeStyle = "#2a3a5f"; ctx.fillStyle = "#8a9cc4"; ctx.font = "11px sans-serif";
+  ctx.lineWidth = 1;
+  for (let g = 0; g <= 4; g++) {
+    const v = maxV * g / 4, yy = y(v);
+    ctx.beginPath(); ctx.moveTo(52, yy); ctx.lineTo(W - 14, yy); ctx.stroke();
+    ctx.fillText(fmt(v), 4, yy + 4,46);
+  }
+
+  ctx.textAlign = "center";
+  for (let age = firstTick; age <= AGE1; age += 10) {
+    if(age!==AGE1 && (x(AGE1)-x(age)<34 || (age!==AGE0 && x(age)-x(AGE0)<34))) continue;
+    if(W<360 && AGE1-AGE0>65 && age%20 && age!==AGE1) continue;
+    ctx.fillText(age + "岁", Math.min(W-18,x(age)), H - 8);
+    ctx.strokeStyle = "#2a3a5f";
+    ctx.beginPath(); ctx.moveTo(x(age), H - 26); ctx.lineTo(x(age), H - 26 + 4); ctx.stroke();
+  }
+  if(AGE1%10) ctx.fillText(AGE1+"岁",W-18,H-8);
+  if (AGE0 % 10 !== 0 || (W<360 && AGE1-AGE0>65 && AGE0%20)) ctx.fillText(AGE0 + "岁", x(AGE0), H - 8);   // 非整十起点也标注
+  ctx.textAlign = "left";
+
+  ctx.strokeStyle = "#fbbf24"; ctx.lineWidth = 2; ctx.beginPath();
+  series.forEach((s, i) => { i ? ctx.lineTo(x(s.age), y(s.target)) : ctx.moveTo(x(s.age), y(s.target)); });
+  ctx.stroke();
+
+  ctx.strokeStyle = "#4da3ff"; ctx.lineWidth = 2.5; ctx.beginPath();
+  series.forEach((s, i) => { i ? ctx.lineTo(x(s.age), y(s.assets)) : ctx.moveTo(x(s.age), y(s.assets)); });
+  ctx.stroke();
+
+  ctx.font = "bold 11px sans-serif";
+  for (let age = firstTick; age <= AGE1; age += 10) {
+    const s = series.find(s2 => s2.age === age);
+    if (!s) continue;
+    const px = x(age), py = y(s.assets);
+    ctx.fillStyle = "#4da3ff";
+    ctx.beginPath(); ctx.arc(px, py, 3.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#eaf1fb";
+    if (W < 420 && age !== AGE1 && (age % 20 || W < 320)) continue;
+    if ((W-66)*10/(AGE1-AGE0)<65 && age%20 && age!==AGE1) continue;
+    const label = fmt(s.assets);
+    const width = ctx.measureText(label).width;
+    const lx = Math.max(46, Math.min(W - width - 5, px - width / 2));
+    const ly = py < 34 ? py + 21 : py - 10;
+    ctx.fillStyle = "#16203a";
+    ctx.fillRect(lx - 2, ly - 11, width + 4, 14);
+    ctx.fillStyle = "#eaf1fb";
+    ctx.fillText(label, lx, ly);
+  }
+
+  $("hitLabel").textContent = hitYear == null ? "未覆盖" : series[hitYear].age + " 岁可覆盖";
+  if (hitYear != null) {
+    const s = series[hitYear];
+    ctx.fillStyle = "#34d399";
+    ctx.beginPath(); ctx.arc(x(s.age), y(s.assets), 5, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+function extra(id) {
+  const e=$(id);
+  const v=Math.min(+e.max,Math.max(+e.min,e.value==='' ? +e.defaultValue : +e.value));
+  return Math.round(v/(+e.step||1))*(+e.step||1);
+}
+function calc() {
+  const p=readParams(), zero=p.mode==='zero';
+  const r=simulateFull(p), h=r.hit, early=r.first!==null && r.first!==h;
+  $("goal").min=p.currentAge;
+  $("goal").max=p.end;
+  if(document.activeElement!==$("goal")) $("goal").value=extra("goal");
+  $("growth").disabled=$("linked").checked;
+  if($("linked").checked) $("growth").value=+(100*p.inflation).toFixed(2);
+  $("settings").textContent='规划至 '+p.end+' 岁 · 保留 '+extra('reserve').toFixed(1)+' 万 · 养老金 '+extra('share')+'%';
+  document.querySelectorAll("#pensionAgeSeg button").forEach(b=>b.classList.toggle('active',+b.dataset.v===p.pensionAge));
+  syncAria("pensionAgeSeg");
+  $("swrField").classList.toggle("inactive",zero);
+  $("swrField").querySelectorAll("input").forEach(e=>e.disabled=zero);
+  $("retireAge").textContent=h ? h.age+' 岁' : '未覆盖';
+  $("retireAge").parentElement.className='stat '+(h?'hl':'bad');
+  $("targetToday").textContent=h ? fmt(h.target/h.prices)+'元' : '—';
+  $("targetNominal").textContent=h ? fmt(h.target)+'元' : '—';
+  $("t_save").textContent=fmt(p.monthlySaving*12)+'元/年';
+  $("gateTitle").textContent=zero?'停止储蓄时的年初资产':'首次达到提取率门槛';
+  $("gate").textContent=zero ? (h?fmt(h.assets)+'元':'—') : (r.first?r.first.age+' 岁':'未达到');
+  $("gate").className=early?'warn':'';
+  $("t_turn").textContent=r.turn?r.turn+' 岁':(!p.monthlySaving?'未设置月存额':'储蓄期间未达到');
+  $("finalTitle").textContent=p.end+' 岁年末资产（名义 / 今天购买力）';
+  $("t_final").textContent=h ? fmt(r.final)+'元 / '+fmt(r.final/r.endPrices)+'元':'—';
+  $("verdict").className='verdict '+(h?'ok':'no');
+  $("verdict").textContent=(h ? h.age+' 岁停止储蓄，可覆盖至 '+p.end+' 岁年末并满足保留要求。' : '规划期内未能同时满足全部条件。')+
+    (early?' 若在 '+r.first.age+' 岁刚达到提取率门槛时停存，'+earlyGap(p,r)+'。':
+    h?' 年初资产约 '+fmt(h.assets)+'元。':' 可尝试增加储蓄或减少支出。');
+  $("compare").innerHTML=Object.values(PRESETS).map((q,i)=>{
+    const hit=simulateFull({...p,returnRate:q.returnRate/100,inflation:q.inflation/100,
+      growth:$("linked").checked?q.inflation/100:p.growth,salaryGrowth:q.salaryGrowth/100,swr:q.swr/100}).hit;
+    return '<div>'+['基准','压力','乐观'][i]+'<strong>'+(hit?hit.age+' 岁':'未覆盖')+'</strong></div>';
+  }).join('');
+  if($("reverse").open){
+    const age=extra("goal"), {saving,budget}=reversePlan(p,age);
+    const limit=Number(document.querySelector('[data-param="monthlySaving"] input[type="range"]').max);
+    const warning=saving!==null && saving>limit ? '（超出月存额输入上限 '+limit.toLocaleString("zh-CN")+' 元）' : '';
+    $("answers").innerHTML=age+' 岁停存，'+(saving===null?'当前资产不足':'首年月存至少 '+saving.toLocaleString("zh-CN")+' 元'+warning)+
+      '。<br>现在停存，'+(budget===null?'即使零支出也无法满足保留要求':'每月最多支出 '+budget.toLocaleString("zh-CN")+' 元')+'。';
+  }
+  drawChart(r.rows,h?h.age-p.currentAge:null,p);
+}
+
+/* ---- 双向同步：滑块 ↔ 数字框，滚轮微调 ---- */
+const PRESET_PARAMS = ["salaryGrowth", "inflation", "returnRate", "swr"];
+function clearPresetHighlight() {
+  document.querySelectorAll("#presetSeg .segbtn").forEach(b => {
+    b.classList.remove("active");
+    b.setAttribute("aria-pressed", "false");       // 同步读屏状态
+  });
+}
+function setParamRaw(param, value) {
+  const f = document.querySelector('.field[data-param="' + param + '"]');
+  const range = f.querySelector("input[type=range]");
+  const num = f.querySelector("input.num");
+  const min = parseFloat(range.min), max = parseFloat(range.max);
+  value = Math.min(max, Math.max(min, value));
+  value = +value.toFixed(param==="currentAge" ? 0 : 2);   // 年龄取整回写
+  range.value = value;
+  num.value = value;
+}
+function setParam(param, value) { setParamRaw(param, value); calc(); }
+
+document.querySelectorAll(".field").forEach(f => {
+  const param = f.dataset.param;
+  const range = f.querySelector("input[type=range]");
+  if (!range) return;
+  const num = f.querySelector("input.num");
+  const isPresetParam = PRESET_PARAMS.indexOf(param) >= 0;
+  range.addEventListener("input", () => {
+    num.value = range.value;
+    if (isPresetParam) clearPresetHighlight();
+    calc();
+  });
+  num.addEventListener("input", () => {
+    const v = parseFloat(num.value);
+    if (isNaN(v)) calc();
+    if (!isNaN(v)) {
+      range.value = Math.min(parseFloat(range.max), Math.max(parseFloat(range.min), v));
+      if (isPresetParam) clearPresetHighlight();
+      calc();
+    }
+  });
+  // change/blur 时 clamp 回合法范围；清空则回写默认值
+  num.addEventListener("blur", () => {
+    const v = parseFloat(num.value);
+    if (isPresetParam && isNaN(v)) clearPresetHighlight();
+    if (!isNaN(v)) setParam(param, v);
+    else setParam(param, parseFloat(num.defaultValue));
+  });
+  // 滚轮微调：仅聚焦时响应，避免滚动页面误触
+  f.addEventListener("wheel", e => {
+    const active = document.activeElement;
+    if (e.ctrlKey || num.disabled || (active !== num && active !== range)) return;
+    e.preventDefault();
+    const step = parseFloat(range.step) * (e.shiftKey ? 10 : 1);
+    const base = parseFloat(range.value) || 0;
+    const next = Math.round((base + (e.deltaY < 0 ? step : -step)) / step) * step;
+    setParam(param, Number(next.toFixed(6)));           // 消除浮点尾巴
+    if (isPresetParam) clearPresetHighlight();
+  }, { passive: false });
+});
+
+function syncAria(segId) {
+  document.querySelectorAll("#" + segId + " .segbtn").forEach(b => {
+    b.setAttribute("aria-pressed", b.classList.contains("active") ? "true" : "false");
+  });
+}
+
+document.querySelectorAll("#pensionAgeSeg button").forEach(btn=>{
+  btn.onclick=()=>{ $("start").value=btn.dataset.v; calc(); };
+});
+for(const id of ['start','end','reserve','share','growth','goal']){
+  const el=$(id);
+  el.oninput=calc;
+  el.onblur=()=>{ el.value=+extra(id).toFixed(2); calc(); };
+}
+$("linked").onchange=calc;
+$("reverse").ontoggle=calc;
+$("btnReset").addEventListener("click", () => {
+  if (confirm("恢复默认值后，当前填写的内容会被清除。确定恢复吗？")) {
+    document.querySelectorAll("input").forEach(e=>{if(e.type==="checkbox") e.checked=e.defaultChecked; else e.value=e.defaultValue;});
+    $("advanced").open=$("reverse").open=false;
+    document.querySelector('[data-mode="zero"]').click();
+    document.querySelector('[data-preset="conservative"]').click();
+    $("goal").value=45;
+    calc();
+  }
+});
+
+// 口径段控件：按支出算 / 按提取率算
+document.querySelectorAll("#modeSeg .segbtn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("#modeSeg .segbtn").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    syncAria("modeSeg");
+    calc();
+  });
+});
+
+// 假设段控件：基准 / 压力测试 / 乐观（点按覆盖四参数并高亮）
+const PRESETS = {
+  conservative: { salaryGrowth: 0, inflation: 3,   returnRate: 4, swr: 3 },
+  stress:       { salaryGrowth: 0, inflation: 5,   returnRate: 0, swr: 3 },
+  classic:      { salaryGrowth: 5, inflation: 2.5, returnRate: 7, swr: 4 }
+};
+document.querySelectorAll("#presetSeg .segbtn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("#presetSeg .segbtn").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    syncAria("presetSeg");
+    const q = PRESETS[btn.dataset.preset];
+    setParamRaw("salaryGrowth", q.salaryGrowth);
+    setParamRaw("inflation", q.inflation);
+    setParamRaw("returnRate", q.returnRate);
+    setParamRaw("swr", q.swr);
+    calc();                                            // 批量赋值后只算一次
+  });
+});
+
+/* ---- 可访问性：段控件选中态、输入框标签、结果播报 ---- */
+document.querySelectorAll(".segbtn").forEach(b => {
+  b.setAttribute("aria-pressed", b.classList.contains("active") ? "true" : "false");
+});
+document.querySelectorAll(".field").forEach(f => {
+  const num = f.querySelector("input.num");
+  if (num && f.querySelector("input[type=range]")) {
+    const nameEl = f.querySelector(".fline .name");
+    const label = nameEl
+      ? Array.from(nameEl.childNodes).filter(n => n.nodeType === 3).map(n => n.textContent).join("").trim()
+      : "";
+    num.setAttribute("aria-label", label || f.dataset.param);
+    num.setAttribute("autocomplete", "off");
+    if(f.dataset.param!=="currentAge") num.step="any";
+    f.querySelector("input[type=range]").setAttribute("aria-label",label);
+    const step = parseFloat(f.querySelector("input[type=range]").step);
+    num.setAttribute("inputmode", +num.min<0 ? "text" : step >= 1 ? "numeric" : "decimal");
+  }
+});
+$("verdict").setAttribute("aria-live", "polite");
+
+let resizeRaf = null;
+window.addEventListener("resize", () => {
+  if (resizeRaf) return;
+  resizeRaf = requestAnimationFrame(() => { resizeRaf = null; calc(); });
+});
+calc();
+new ResizeObserver(()=>{cancelAnimationFrame(resizeRaf);resizeRaf=requestAnimationFrame(calc)}).observe($("chart"));
+</script>
+</body>
+</html>
